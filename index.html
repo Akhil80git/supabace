@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Auth Portal</title>
+  <!-- Supabase CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      color: #f8fafc;
+    }
+
+    .card {
+      background: rgba(30, 41, 59, 0.7);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 40px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+
+    .title {
+      font-size: 24px;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 24px;
+      color: #38bdf8;
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 6px;
+      color: #94a3b8;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus {
+      border-color: #38bdf8;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    button {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-primary {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+
+    .btn-primary:hover {
+      background: #7dd3fc;
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+
+    .btn-secondary:hover {
+      background: #475569;
+    }
+
+    #status-msg {
+      margin-top: 16px;
+      font-size: 13px;
+      text-align: center;
+      min-height: 20px;
+    }
+
+    .success { color: #4ade80; }
+    .error { color: #f87171; }
+
+    /* Dashboard View */
+    .dashboard {
+      display: none;
+      text-align: center;
+    }
+
+    .user-email {
+      font-weight: 600;
+      color: #38bdf8;
+      word-break: break-all;
+      margin: 12px 0 24px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <!-- Auth View -->
+    <div id="auth-view">
+      <div class="title">Welcome Back</div>
+      
+      <div class="form-group">
+        <label>Email Address</label>
+        <input type="email" id="email" placeholder="name@example.com">
+      </div>
+
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="password" placeholder="••••••••">
+      </div>
+
+      <div class="btn-group">
+        <button class="btn-primary" onclick="handleSignIn()">Login</button>
+        <button class="btn-secondary" onclick="handleSignUp()">Register</button>
+      </div>
+
+      <div id="status-msg"></div>
+    </div>
+
+    <!-- Dashboard View (Shown after Login/Register) -->
+    <div id="dashboard-view" class="dashboard">
+      <div class="title">Logged In</div>
+      <p style="color: #94a3b8; font-size: 14px;">Welcome user!</p>
+      <div id="user-display" class="user-email"></div>
+      <button class="btn-secondary" style="width: 100%;" onclick="handleSignOut()">Logout</button>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://lezxpomlwfnfupignstr.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_vJJ_-KFbkE8v_evGrMABxw_fhiwXM1u";
+
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const msgBox = document.getElementById('status-msg');
+
+    function showMessage(text, isError = false) {
+      msgBox.className = isError ? 'error' : 'success';
+      msgBox.innerText = text;
+    }
+
+    function toggleUI(user = null) {
+      if (user) {
+        document.getElementById('auth-view').style.display = 'none';
+        document.getElementById('dashboard-view').style.display = 'block';
+        document.getElementById('user-display').innerText = user.email;
+      } else {
+        document.getElementById('auth-view').style.display = 'block';
+        document.getElementById('dashboard-view').style.display = 'none';
+      }
+    }
+
+    // Page Load Par Active Session Check Karein
+    async function checkSession() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session) toggleUI(session.user);
+    }
+    checkSession();
+
+    // Register (Auto Login Handling)
+    async function handleSignUp() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+
+      if(!email || !password) return showMessage("Fields cannot be empty!", true);
+
+      showMessage("Creating account...");
+
+      const { data, error } = await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: window.location.href }
+      });
+
+      if (error) {
+        showMessage(error.message, true);
+      } else if (data.session) {
+        // Agar Supabase me email confirm OFF hai, toh direct auto-login hoga
+        showMessage("Registration successful!");
+        toggleUI(data.user);
+      } else {
+        // Agar email confirmation ON hai
+        showMessage("Registered! Please check your email to confirm.");
+      }
+    }
+
+    // Login
+    async function handleSignIn() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+
+      if(!email || !password) return showMessage("Fields cannot be empty!", true);
+
+      showMessage("Logging in...");
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+
+      if (error) {
+        showMessage(error.message, true);
+      } else {
+        showMessage("Logged in successfully!");
+        toggleUI(data.user);
+      }
+    }
+
+    // Logout
+    async function handleSignOut() {
+      await supabaseClient.auth.signOut();
+      toggleUI(null);
+      showMessage("Logged out successfully.");
+    }
+  </script>
+</body>
+</html>
